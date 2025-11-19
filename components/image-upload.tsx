@@ -49,7 +49,7 @@ export function ImageUpload({ onImageSelect }: ImageUploadProps) {
 
   return (
     <div
-      className={`border-2 border-dashed rounded-xl p-8 sm:p-10 text-center cursor-pointer transition-all duration-300 ${
+      className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all duration-300 ${
         isDragging
           ? "border-emerald-500 bg-emerald-50 scale-[1.02] shadow-lg"
           : "border-slate-300 hover:border-emerald-400 hover:bg-slate-50"
@@ -66,10 +66,10 @@ export function ImageUpload({ onImageSelect }: ImageUploadProps) {
         onChange={handleInputChange}
         className="hidden"
       />
-      <div className="space-y-4">
-        <div className="mx-auto w-16 h-16 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+      <div className="space-y-3">
+        <div className="mx-auto w-12 h-12 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
           <svg
-            className="h-8 w-8 text-white"
+            className="h-6 w-6 text-white"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -83,10 +83,10 @@ export function ImageUpload({ onImageSelect }: ImageUploadProps) {
           </svg>
         </div>
         <div>
-          <p className="text-base font-semibold text-slate-900 mb-1">
-            Click to upload or drag and drop
+          <p className="text-sm font-semibold text-slate-900 mb-1">
+            Click or drag to upload
           </p>
-          <p className="text-sm text-slate-500">PNG, JPG, GIF up to 10MB</p>
+          <p className="text-xs text-slate-500">PNG, JPG, GIF</p>
         </div>
       </div>
     </div>
