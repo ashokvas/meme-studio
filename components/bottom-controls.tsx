@@ -9,6 +9,11 @@ interface BottomControlsProps {
   onUpdateTextBox: (id: string, updates: Partial<TextBox>) => void;
   onRemoveTextBox: (id: string) => void;
   onDownload: () => void;
+  onPostMeme?: () => void;
+  isPosting?: boolean;
+  isEditing?: boolean;
+  isLoadingEdit?: boolean;
+  onCancelEdit?: () => void;
   onSetActiveTextBox: (id: string | null) => void;
 }
 
@@ -19,6 +24,11 @@ export function BottomControls({
   onUpdateTextBox,
   onRemoveTextBox,
   onDownload,
+  onPostMeme,
+  isPosting = false,
+  isEditing = false,
+  isLoadingEdit = false,
+  onCancelEdit,
   onSetActiveTextBox,
 }: BottomControlsProps) {
   const activeTextBox = textBoxes.find((tb) => tb.id === activeTextBoxId) || null;
@@ -46,6 +56,49 @@ export function BottomControls({
           </svg>
           Download
         </button>
+
+        {onPostMeme && (
+          <button
+            onClick={onPostMeme}
+            disabled={isPosting}
+            className="px-3 py-2 bg-gradient-to-r from-blue-500 to-indigo-600 text-white rounded-lg hover:from-blue-600 hover:to-indigo-700 transition-all font-semibold text-sm flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isPosting ? (
+              <>
+                <svg className="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                {isEditing ? "Saving..." : "Posting..."}
+              </>
+            ) : (
+              <>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+                {isEditing ? "Update Meme" : "Post Meme"}
+              </>
+            )}
+          </button>
+        )}
+
+        {isEditing && onCancelEdit && (
+          <button
+            onClick={onCancelEdit}
+            disabled={isPosting}
+            className="px-3 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition-all font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Cancel Edit
+          </button>
+        )}
+
+        {isLoadingEdit && (
+          <div className="flex items-center gap-2 text-sm text-slate-300">
+            <svg className="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Loading meme...
+          </div>
+        )}
 
         {/* Text Box Selector */}
         {textBoxes.length > 0 && (
@@ -76,17 +129,22 @@ export function BottomControls({
             <div className="h-8 w-px bg-slate-700"></div>
             
             {/* Text Input */}
-            <input
-              type="text"
-              value={activeTextBox.content}
-              onChange={(e) => onUpdateTextBox(activeTextBox.id, { content: e.target.value })}
-              placeholder="Enter text..."
-              className="px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 w-48"
-            />
+            <div className="flex flex-col gap-1 w-48">
+              <label className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                Text Content
+              </label>
+              <input
+                type="text"
+                value={activeTextBox.content}
+                onChange={(e) => onUpdateTextBox(activeTextBox.id, { content: e.target.value })}
+                placeholder="Enter text..."
+                className="px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-white text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+            </div>
 
             {/* Size */}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">Size:</span>
+              <label className="text-xs text-slate-400 font-semibold">Size</label>
               <span className="text-xs font-bold text-orange-500 w-6">{activeTextBox.fontSize}</span>
               <input
                 type="range"
@@ -100,7 +158,7 @@ export function BottomControls({
 
             {/* Border */}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">Border:</span>
+              <label className="text-xs text-slate-400 font-semibold">Border</label>
               <span className="text-xs font-bold text-orange-500 w-6">{activeTextBox.borderWidth}</span>
               <input
                 type="range"
@@ -114,20 +172,30 @@ export function BottomControls({
 
             {/* Colors */}
             <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={activeTextBox.color}
-                onChange={(e) => onUpdateTextBox(activeTextBox.id, { color: e.target.value })}
-                className="w-8 h-8 rounded cursor-pointer border-2 border-slate-700"
-                title="Text color"
-              />
-              <input
-                type="color"
-                value={activeTextBox.borderColor}
-                onChange={(e) => onUpdateTextBox(activeTextBox.id, { borderColor: e.target.value })}
-                className="w-8 h-8 rounded cursor-pointer border-2 border-slate-700"
-                title="Border color"
-              />
+              <div className="flex flex-col items-center gap-1">
+                <label className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                  Fill
+                </label>
+                <input
+                  type="color"
+                  value={activeTextBox.color}
+                  onChange={(e) => onUpdateTextBox(activeTextBox.id, { color: e.target.value })}
+                  className="w-8 h-8 rounded cursor-pointer border-2 border-slate-700"
+                  title="Text color"
+                />
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <label className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                  Outline
+                </label>
+                <input
+                  type="color"
+                  value={activeTextBox.borderColor}
+                  onChange={(e) => onUpdateTextBox(activeTextBox.id, { borderColor: e.target.value })}
+                  className="w-8 h-8 rounded cursor-pointer border-2 border-slate-700"
+                  title="Border color"
+                />
+              </div>
             </div>
 
             {/* Delete */}

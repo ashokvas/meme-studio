@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import { InstantDBProvider } from "@/components/instantdb-provider";
+import { Navigation } from "@/components/navigation";
 
 const inter = Inter({ 
   subsets: ["latin"],
@@ -20,7 +22,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={inter.variable} suppressHydrationWarning>
-      <body className="font-sans" suppressHydrationWarning>{children}</body>
+      <body className="font-sans" suppressHydrationWarning>
+        <InstantDBProvider>
+          <Navigation />
+          {children}
+        </InstantDBProvider>
+      </body>
     </html>
   );
 }

@@ -1,29 +1,131 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { Suspense, useState, useRef, useEffect, useCallback } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { TemplateSidebar } from "@/components/template-sidebar";
 import { MemeCanvas } from "@/components/meme-canvas";
 import { BottomControls } from "@/components/bottom-controls";
 import { TextBox, downloadCanvas } from "@/lib/canvas-utils";
+import { db, id } from "@/lib/instant";
 
-export default function Home() {
+const { useAuth } = db;
+
+function HomeContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const memeIdParam = searchParams.get("memeId");
+  const { user } = useAuth();
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [sourceImageUrl, setSourceImageUrl] = useState<string | null>(null);
+  const [originalUploadFile, setOriginalUploadFile] = useState<File | null>(null);
   const [textBoxes, setTextBoxes] = useState<TextBox[]>([]);
   const [activeTextBoxId, setActiveTextBoxId] = useState<string | null>(null);
+  const [isPosting, setIsPosting] = useState(false);
+  const [editingMeme, setEditingMeme] = useState<{ id: string; user_id: string; source_image_url: string | null } | null>(null);
+  const [isLoadingEdit, setIsLoadingEdit] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  const clearEditorState = useCallback(
+    (shouldReplaceRoute: boolean = true) => {
+      setEditingMeme(null);
+      setIsLoadingEdit(false);
+      setImageUrl(null);
+      setSourceImageUrl(null);
+      setOriginalUploadFile(null);
+      setTextBoxes([]);
+      setActiveTextBoxId(null);
+      if (shouldReplaceRoute) {
+        router.replace("/", { scroll: false });
+      }
+    },
+    [router]
+  );
+
+  const loadMemeForEditing = useCallback(
+    async (memeId: string) => {
+      try {
+        setIsLoadingEdit(true);
+        const result = await db.queryOnce({
+          memes: {
+            $: {
+              where: {
+                id: memeId,
+              },
+            },
+          },
+        });
+
+        const memeRecord = result.data?.memes?.[0];
+        if (!memeRecord) {
+          alert("Meme not found or already deleted.");
+          clearEditorState();
+          return;
+        }
+
+        if (!user || user.id !== memeRecord.user_id) {
+          alert("You can only edit memes that you created.");
+          clearEditorState();
+          return;
+        }
+
+        if (!memeRecord.source_image_url) {
+          alert("This meme can't be edited because the original background image is unavailable.");
+          clearEditorState(false);
+          router.replace("/", { scroll: false });
+          return;
+        }
+
+        setEditingMeme({ id: memeRecord.id, user_id: memeRecord.user_id, source_image_url: memeRecord.source_image_url });
+        setSourceImageUrl(memeRecord.source_image_url);
+        setOriginalUploadFile(null);
+        setImageUrl(memeRecord.source_image_url);
+        try {
+          const parsedTextBoxes = JSON.parse(memeRecord.text_boxes || "[]") as TextBox[];
+          setTextBoxes(parsedTextBoxes);
+        } catch (error) {
+          console.error("Failed to parse text boxes", error);
+          setTextBoxes([]);
+        }
+        setActiveTextBoxId(null);
+      } catch (error) {
+        console.error("Failed to load meme for editing", error);
+        alert("Could not load this meme for editing. Please try again.");
+        clearEditorState();
+      } finally {
+        setIsLoadingEdit(false);
+      }
+    },
+    [clearEditorState, user]
+  );
+
+  useEffect(() => {
+    if (memeIdParam) {
+      if (editingMeme?.id !== memeIdParam) {
+        loadMemeForEditing(memeIdParam);
+      }
+    } else if (editingMeme) {
+      clearEditorState();
+    }
+  }, [memeIdParam, loadMemeForEditing, editingMeme, clearEditorState]);
 
 
   const handleImageUpload = (file: File) => {
     const url = URL.createObjectURL(file);
     setImageUrl(url);
+    setSourceImageUrl(null);
+    setOriginalUploadFile(file);
     setTextBoxes([]);
     setActiveTextBoxId(null);
+    setEditingMeme((prev) => (prev ? { ...prev, source_image_url: null } : prev));
   };
 
   const handleTemplateSelect = (templateUrl: string) => {
     setImageUrl(templateUrl);
+    setSourceImageUrl(templateUrl);
+    setOriginalUploadFile(null);
     setTextBoxes([]);
     setActiveTextBoxId(null);
+    setEditingMeme((prev) => (prev ? { ...prev, source_image_url: templateUrl } : prev));
   };
 
   const addTextBox = () => {
@@ -89,8 +191,113 @@ export default function Home() {
     }
   };
 
+  const resetEditingState = () => {
+    clearEditorState(false);
+  };
+
+  const uploadImageAsset = async (image: Blob | File, directory?: string) => {
+    const formData = new FormData();
+    if (image instanceof File) {
+      formData.append("image", image, image.name);
+    } else {
+      formData.append("image", image, "meme.png");
+    }
+    if (directory) {
+      formData.append("directory", directory);
+    }
+
+    const response = await fetch("/api/memes/upload", {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || "Failed to upload image");
+    }
+
+    return response.json() as Promise<{ imageUrl: string }>;
+  };
+
+  const handlePostMeme = async () => {
+    if (!user) {
+      alert("Please sign in to post memes");
+      return;
+    }
+
+    if (!canvasRef.current || !imageUrl) {
+      alert("Please create a meme first");
+      return;
+    }
+
+    setIsPosting(true);
+    try {
+      // Convert canvas to blob
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvasRef.current?.toBlob((blob) => {
+          if (blob) {
+            resolve(blob);
+          } else {
+            reject(new Error("Failed to convert canvas to blob"));
+          }
+        }, "image/png");
+      });
+
+      let backgroundImageUrl = sourceImageUrl || editingMeme?.source_image_url || null;
+
+      if (!backgroundImageUrl && originalUploadFile) {
+        const { imageUrl: uploadedOriginal } = await uploadImageAsset(originalUploadFile, "sources");
+        backgroundImageUrl = uploadedOriginal;
+      }
+
+      if (!backgroundImageUrl) {
+        alert("Please select a template or upload an image before posting.");
+        return;
+      }
+
+      const { imageUrl: uploadedImageUrl } = await uploadImageAsset(blob);
+
+      if (editingMeme) {
+        if (editingMeme.user_id !== user.id) {
+          alert("You can only edit your own memes");
+          return;
+        }
+
+        await db.transact(
+          db.tx.memes[editingMeme.id].update({
+            image_url: uploadedImageUrl,
+            source_image_url: backgroundImageUrl,
+            text_boxes: JSON.stringify(textBoxes),
+          })
+        );
+        alert("Meme updated successfully");
+      } else {
+        const memeId = id();
+        await db.transact(
+          db.tx.memes[memeId].update({
+            user_id: user.id,
+            image_url: uploadedImageUrl,
+            source_image_url: backgroundImageUrl,
+            text_boxes: JSON.stringify(textBoxes),
+            upvote_count: 0,
+            created_at: Date.now(),
+          })
+        );
+        alert("Meme posted successfully");
+      }
+
+      resetEditingState();
+      router.push("/feed");
+    } catch (error) {
+      console.error("Error posting meme:", error);
+      alert(error instanceof Error ? error.message : "Failed to post meme. Please try again.");
+    } finally {
+      setIsPosting(false);
+    }
+  };
+
   return (
-    <main className="h-screen flex bg-black overflow-hidden">
+    <main className="h-screen flex bg-black overflow-hidden pt-16">
       {/* Left Sidebar */}
       <div className="w-48 flex-shrink-0 h-full overflow-hidden">
         <TemplateSidebar
@@ -137,9 +344,22 @@ export default function Home() {
           onUpdateTextBox={updateTextBox}
           onRemoveTextBox={removeTextBox}
           onDownload={handleDownload}
+          onPostMeme={handlePostMeme}
+          isPosting={isPosting}
+          isEditing={!!editingMeme}
+          isLoadingEdit={isLoadingEdit}
+          onCancelEdit={() => clearEditorState()}
           onSetActiveTextBox={setActiveTextBoxId}
         />
       )}
     </main>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={<div className="flex h-screen items-center justify-center bg-black text-white">Loading editor...</div>}>
+      <HomeContent />
+    </Suspense>
   );
 }

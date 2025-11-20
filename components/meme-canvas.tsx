@@ -30,7 +30,7 @@ interface MemeCanvasProps {
   onTextBoxClick: (id: string | null) => void;
   onTextBoxDrag: (id: string, x: number, y: number, offsetX: number, offsetY: number) => void;
   onTextBoxResize?: (id: string, fontSize: number) => void;
-  canvasRef?: React.RefObject<HTMLCanvasElement>;
+  canvasRef?: React.RefObject<HTMLCanvasElement | null>;
 }
 
 export function MemeCanvas({
